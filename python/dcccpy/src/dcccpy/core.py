@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Mapping, Sequence
 
 from .runtime import DCCCcoreNotFoundError, dccccore_path
+from .counter import record_execution, track_api_call
 
 
 _NUMBER_RE = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
@@ -129,6 +130,7 @@ def _raise_with_macos_security_hint(exc: OSError, executable: Path) -> None:
     raise type(exc)(exc.errno, message, getattr(exc, "filename", None)) from exc
 
 
+@track_api_call("run")
 def run(
     args: Sequence[object],
     *,
@@ -154,6 +156,8 @@ def run(
     except OSError as exc:
         _raise_with_macos_security_hint(exc, exe)
 
+    command_name = str_args[0] if str_args else "unknown"
+    record_execution(command_name, completed.returncode)
     stderr = _append_macos_security_hint(completed.stderr, exe, completed.returncode)
     result = DCCCResult(
         args=tuple(str_args),
@@ -264,6 +268,7 @@ def _coerce_metric_kwargs(kwargs: dict[str, object], *, suvr: bool = False) -> d
     return coerced
 
 
+@track_api_call("centiloid")
 def centiloid(
     input: object,
     output: str | os.PathLike[str] | None = None,
@@ -276,6 +281,7 @@ def centiloid(
     return _metric_command("centiloid", input, output, **_coerce_metric_kwargs(kwargs, suvr=suvr))
 
 
+@track_api_call("centaur")
 def centaur(
     input: object,
     output: str | os.PathLike[str] | None = None,
@@ -286,6 +292,7 @@ def centaur(
     return _metric_command("centaur", input, output, **_coerce_metric_kwargs(kwargs, suvr=suvr))
 
 
+@track_api_call("centaurz")
 def centaurz(
     input: object,
     output: str | os.PathLike[str] | None = None,
@@ -301,6 +308,7 @@ def centaurz(
     return _metric_command("centaurz", input, output, extra_args=extra_args, **coerced)
 
 
+@track_api_call("abetaindex")
 def abetaindex(
     input: object,
     output: str | os.PathLike[str] | None = None,
@@ -309,6 +317,7 @@ def abetaindex(
     return _metric_command("abetaindex", input, output, **_coerce_metric_kwargs(kwargs))
 
 
+@track_api_call("abetaload")
 def abetaload(
     input: object,
     output: str | os.PathLike[str] | None = None,
@@ -317,6 +326,7 @@ def abetaload(
     return _metric_command("abetaload", input, output, **_coerce_metric_kwargs(kwargs))
 
 
+@track_api_call("fillstates")
 def fillstates(
     input: object,
     output: str | os.PathLike[str] | None = None,
@@ -331,6 +341,7 @@ def fillstates(
     return _metric_command("fillstates", input, output, extra_args=extra_args, **coerced)
 
 
+@track_api_call("suvr")
 def suvr(
     input: object,
     output: str | os.PathLike[str] | None = None,
@@ -345,6 +356,7 @@ def suvr(
     return _metric_command("suvr", input, output, extra_args=extra_args, **coerced)
 
 
+@track_api_call("adad")
 def adad(
     input: object,
     output: str | os.PathLike[str] | None = None,
@@ -398,6 +410,7 @@ def _spatial_command(
     )
 
 
+@track_api_call("normalize")
 def normalize(
     input: object,
     output: str | os.PathLike[str] | None = None,
@@ -406,6 +419,7 @@ def normalize(
     return _spatial_command("normalize", input, output, **kwargs)
 
 
+@track_api_call("adni_pet_core")
 def adni_pet_core(
     input: object,
     output: str | os.PathLike[str] | None = None,
@@ -420,6 +434,7 @@ def adni_pet_core(
     return _spatial_command("adni-pet-core", input, output, extra_args=extra_args, **kwargs)
 
 
+@track_api_call("rigid")
 def rigid(
     input: object,
     output: str | os.PathLike[str] | None = None,
@@ -428,6 +443,7 @@ def rigid(
     return _spatial_command("rigid", input, output, **kwargs)
 
 
+@track_api_call("pet_motion_correct")
 def pet_motion_correct(
     input: object,
     output: str | os.PathLike[str] | None = None,

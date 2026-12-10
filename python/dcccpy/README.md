@@ -136,6 +136,41 @@ Useful environment variables:
 - `DCCCPY_RELEASE_REPO`: override the GitHub release repository.
 - `DCCCPY_DCCCCORE_URL`: override the release asset URL.
 
+
+## Local Usage Counter
+
+`dcccpy` can optionally record local API calls and DCCCcore process executions.
+The counter is enabled by default and uses Python's standard-library SQLite
+support; it does not require an additional dependency.
+
+The counter stores only the event timestamp, event type, API/command name, and
+process return code. It does **not** store input/output paths, command-line
+arguments, image data, or analysis results. Statistics remain on the local
+machine and are not uploaded.
+
+```python
+import dcccpy
+
+# Aggregated counts, grouped by event type and API/command name
+print(dcccpy.get_usage_stats())
+
+# The most recent events
+print(dcccpy.get_usage_events(limit=20))
+
+# Explicitly clear the local event history
+dcccpy.reset_usage_stats()
+```
+
+Environment variables:
+
+- `DCCCPY_COUNTER_ENABLED=0`: disable usage counting.
+- `DCCCPY_COUNTER_DB`: use an explicit SQLite database path.
+- `DCCCPY_CACHE_DIR`: when set, the counter database is stored at
+  `<DCCCPY_CACHE_DIR>/usage.sqlite3`.
+
+By default, the database is stored under the user's local application/cache
+directory (for example, `%LOCALAPPDATA%\\dcccpy\\usage.sqlite3` on Windows).
+
 ## macOS Gatekeeper
 
 On macOS, downloaded command-line executables may be blocked by Gatekeeper until

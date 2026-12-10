@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
+import subprocess
 import sys
 import types
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -20,6 +21,34 @@ from dcccpy.runtime import (
 
 
 def make_fake_dccccore(tmp_path: Path) -> Path:
+    if os.name == "nt":
+        script = tmp_path / "fake_dccccore.py"
+        script.write_text(
+            "import os\n"
+            "import sys\n"
+            "from pathlib import Path\n"
+            "\n"
+            "args = sys.argv[1:]\n"
+            "Path(os.environ['DCCCPY_FAKE_ARGS']).write_text("
+            "'\\n'.join(args) + '\\n', encoding='utf-8')\n"
+            "out = None\n"
+            "for i, arg in enumerate(args[:-1]):\n"
+            "    if arg == '--output':\n"
+            "        out = args[i + 1]\n"
+            "if out:\n"
+            "    Path(out).parent.mkdir(parents=True, exist_ok=True)\n"
+            "    Path(out).write_text('fake', encoding='utf-8')\n"
+            "print('Metric: Centiloid\\n  fbp: 12.5\\n  SUVr: 1.23')\n",
+            encoding="utf-8",
+        )
+
+        launcher = tmp_path / "DCCCcore.cmd"
+        launcher.write_text(
+            f'@"{sys.executable}" "{script}" %*\n',
+            encoding="utf-8",
+        )
+        return launcher
+
     exe = tmp_path / "DCCCcore"
     exe.write_text(
         "#!/usr/bin/env sh\n"
@@ -34,6 +63,7 @@ def make_fake_dccccore(tmp_path: Path) -> Path:
     )
     exe.chmod(0o755)
     return exe
+
 
 
 def test_parse_metrics() -> None:
@@ -293,19 +323,25 @@ def test_adni_pet_core_python_api_has_no_default_tracer() -> None:
         dcccpy.adni_pet_core("pet.nii")
 
 
+
 def test_run_adds_macos_security_hint_for_blocked_runtime(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     exe = tmp_path / "DCCCcore"
-    exe.write_text(
-        "#!/usr/bin/env sh\n"
-        "printf 'Operation not permitted\\n' >&2\n"
-        "exit 126\n"
-    )
-    exe.chmod(0o755)
+    exe.write_text("placeholder", encoding="utf-8")
+
+    def fake_subprocess_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=126,
+            stdout="",
+            stderr="Operation not permitted\n",
+        )
+
     monkeypatch.setenv("DCCCPY_DCCCCORE", str(exe))
     monkeypatch.setattr("dcccpy.core.sys.platform", "darwin")
+    monkeypatch.setattr("dcccpy.core.subprocess.run", fake_subprocess_run)
 
     result = dcccpy.run(["--help"], check=False)
 
