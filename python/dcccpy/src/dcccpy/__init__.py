@@ -1,5 +1,6 @@
 """Python wrapper for the native DCCCcore executable."""
 
+from .counter import get_usage_events, get_usage_stats, reset_usage_stats
 from .core import (
     DCCCResult,
     adad,
@@ -35,9 +36,12 @@ __all__ = [
     "dccccore_path",
     "download_dccccore",
     "fillstates",
+    "get_usage_events",
+    "get_usage_stats",
     "normalize",
     "parse_metrics",
     "pet_motion_correct",
+    "reset_usage_stats",
     "rigid",
     "run",
     "suvr",
