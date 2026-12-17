@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import sys
@@ -9,6 +10,7 @@ import zipfile
 import pytest
 
 import dcccpy
+import dcccpy.counter as counter
 from dcccpy.runtime import (
     DCCCCORE_VERSION,
     DCCCcoreNotFoundError,
@@ -313,3 +315,163 @@ def test_run_adds_macos_security_hint_for_blocked_runtime(
     assert "macOS may have blocked DCCCcore" in result.stderr
     assert "xattr -dr com.apple.quarantine" in result.stderr
     assert str(exe) in result.stderr
+
+
+def test_top_level_api_reports_exactly_once(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_args = tmp_path / "args.txt"
+    fake_exe = make_fake_dccccore(tmp_path)
+    monkeypatch.setenv("DCCCPY_DCCCCORE", str(fake_exe))
+    monkeypatch.setenv("DCCCPY_FAKE_ARGS", str(fake_args))
+    monkeypatch.setenv("DCCCPY_USAGE_REPORTING", "1")
+    monkeypatch.setenv("DCCCPY_USAGE_ENDPOINT", "https://mock.example/usage")
+
+    requests = []
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(request, timeout):
+        requests.append((request, timeout))
+        return FakeResponse()
+
+    monkeypatch.setattr(counter, "urlopen", fake_urlopen)
+
+    result = dcccpy.centiloid("input.nii")
+
+    assert result.returncode == 0
+    assert len(requests) == 1
+
+    request, timeout = requests[0]
+    assert request.full_url == "https://mock.example/usage"
+    assert request.get_method() == "POST"
+    assert json.loads(request.data) == {"api_name": "centiloid"}
+    assert timeout == counter._USAGE_TIMEOUT_SECONDS
+
+
+def test_run_reports_exactly_once(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_args = tmp_path / "args.txt"
+    fake_exe = make_fake_dccccore(tmp_path)
+    monkeypatch.setenv("DCCCPY_FAKE_ARGS", str(fake_args))
+    monkeypatch.setenv("DCCCPY_USAGE_REPORTING", "1")
+    monkeypatch.setenv("DCCCPY_USAGE_ENDPOINT", "https://mock.example/usage")
+
+    requests = []
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(request, timeout):
+        requests.append((request, timeout))
+        return FakeResponse()
+
+    monkeypatch.setattr(counter, "urlopen", fake_urlopen)
+
+    result = dcccpy.run(["--help"], executable=fake_exe)
+
+    assert result.returncode == 0
+    assert len(requests) == 1
+    request, _ = requests[0]
+    assert json.loads(request.data) == {"api_name": "run"}
+
+
+def test_top_level_api_succeeds_when_reporting_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_args = tmp_path / "args.txt"
+    fake_exe = make_fake_dccccore(tmp_path)
+    monkeypatch.setenv("DCCCPY_DCCCCORE", str(fake_exe))
+    monkeypatch.setenv("DCCCPY_FAKE_ARGS", str(fake_args))
+    monkeypatch.setenv("DCCCPY_USAGE_REPORTING", "1")
+    monkeypatch.setenv("DCCCPY_USAGE_ENDPOINT", "https://mock.example/usage")
+
+    requests = []
+
+    def failing_urlopen(request, timeout):
+        requests.append((request, timeout))
+        raise OSError("mock network failure")
+
+    monkeypatch.setattr(counter, "urlopen", failing_urlopen)
+
+    result = dcccpy.centiloid("input.nii")
+
+    assert result.returncode == 0
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("api_name", "call"),
+    [
+        ("centaur", lambda: dcccpy.centaur("input.nii")),
+        ("centaurz", lambda: dcccpy.centaurz("input.nii")),
+        ("abetaindex", lambda: dcccpy.abetaindex("input.nii")),
+        ("abetaload", lambda: dcccpy.abetaload("input.nii")),
+        ("fillstates", lambda: dcccpy.fillstates("input.nii", tracer="amyloid")),
+        (
+            "suvr",
+            lambda: dcccpy.suvr(
+                "input.nii",
+                voi_mask="voi.nii",
+                ref_mask="ref.nii",
+            ),
+        ),
+        ("adad", lambda: dcccpy.adad("input.nii")),
+        ("normalize", lambda: dcccpy.normalize("input.nii")),
+        ("adni_pet_core", lambda: dcccpy.adni_pet_core("input.nii", tracer="fdg")),
+        ("rigid", lambda: dcccpy.rigid("input.nii")),
+        ("pet_motion_correct", lambda: dcccpy.pet_motion_correct("input.nii")),
+    ],
+)
+def test_all_remaining_top_level_apis_report_exactly_once(
+    api_name: str,
+    call,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_args = tmp_path / "args.txt"
+    fake_exe = make_fake_dccccore(tmp_path)
+
+    monkeypatch.setenv("DCCCPY_DCCCCORE", str(fake_exe))
+    monkeypatch.setenv("DCCCPY_FAKE_ARGS", str(fake_args))
+    monkeypatch.setenv("DCCCPY_USAGE_REPORTING", "1")
+    monkeypatch.setenv("DCCCPY_USAGE_ENDPOINT", "https://mock.example/usage")
+
+    requests = []
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(request, timeout):
+        requests.append((request, timeout))
+        return FakeResponse()
+
+    monkeypatch.setattr(counter, "urlopen", fake_urlopen)
+
+    result = call()
+
+    assert result.returncode == 0
+    assert len(requests) == 1
+
+    request, timeout = requests[0]
+    assert request.full_url == "https://mock.example/usage"
+    assert request.get_method() == "POST"
+    assert json.loads(request.data) == {"api_name": api_name}
+    assert timeout == counter._USAGE_TIMEOUT_SECONDS

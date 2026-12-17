@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping, Sequence
 
+from .counter import report_usage
 from .runtime import DCCCcoreNotFoundError, dccccore_path
 
 
@@ -129,7 +130,7 @@ def _raise_with_macos_security_hint(exc: OSError, executable: Path) -> None:
     raise type(exc)(exc.errno, message, getattr(exc, "filename", None)) from exc
 
 
-def run(
+def _run(
     args: Sequence[object],
     *,
     check: bool = True,
@@ -165,6 +166,28 @@ def run(
         metrics=parse_metrics(completed.stdout),
     )
     return result.check_returncode() if check else result
+
+
+def run(
+    args: Sequence[object],
+    *,
+    check: bool = True,
+    executable: str | os.PathLike[str] | None = None,
+    cwd: str | os.PathLike[str] | None = None,
+    env: Mapping[str, str] | None = None,
+    output: str | os.PathLike[str] | None = None,
+) -> DCCCResult:
+    """Run DCCCcore with raw command-line arguments and report usage."""
+
+    report_usage("run")
+    return _run(
+        args,
+        check=check,
+        executable=executable,
+        cwd=cwd,
+        env=env,
+        output=output,
+    )
 
 
 def _temp_output(suffix: str = ".nii") -> tuple[Path, Path]:
@@ -240,7 +263,7 @@ def _metric_command(
         args.extend(["--config", os.fspath(config)])
     args.extend(_as_args(extra_args))
 
-    result = run(args, check=check, executable=executable, output=actual_output)
+    result = _run(args, check=check, executable=executable, output=actual_output)
     return DCCCResult(
         args=result.args,
         returncode=result.returncode,
@@ -272,6 +295,7 @@ def centiloid(
     **kwargs: object,
 ) -> DCCCResult:
     """Run the DCCCcore centiloid command."""
+    report_usage("centiloid")
 
     return _metric_command("centiloid", input, output, **_coerce_metric_kwargs(kwargs, suvr=suvr))
 
@@ -283,6 +307,7 @@ def centaur(
     suvr: bool = False,
     **kwargs: object,
 ) -> DCCCResult:
+    report_usage("centaur")
     return _metric_command("centaur", input, output, **_coerce_metric_kwargs(kwargs, suvr=suvr))
 
 
@@ -294,6 +319,7 @@ def centaurz(
     report_detailed_regions: bool = False,
     **kwargs: object,
 ) -> DCCCResult:
+    report_usage("centaurz")
     coerced = _coerce_metric_kwargs(kwargs, suvr=suvr)
     extra_args = list(coerced.pop("extra_args", ()))
     if report_detailed_regions:
@@ -306,6 +332,7 @@ def abetaindex(
     output: str | os.PathLike[str] | None = None,
     **kwargs: object,
 ) -> DCCCResult:
+    report_usage("abetaindex")
     return _metric_command("abetaindex", input, output, **_coerce_metric_kwargs(kwargs))
 
 
@@ -314,6 +341,7 @@ def abetaload(
     output: str | os.PathLike[str] | None = None,
     **kwargs: object,
 ) -> DCCCResult:
+    report_usage("abetaload")
     return _metric_command("abetaload", input, output, **_coerce_metric_kwargs(kwargs))
 
 
@@ -325,6 +353,7 @@ def fillstates(
     suvr: bool = False,
     **kwargs: object,
 ) -> DCCCResult:
+    report_usage("fillstates")
     coerced = _coerce_metric_kwargs(kwargs, suvr=suvr)
     extra_args = list(coerced.pop("extra_args", ()))
     extra_args.extend(["--tracer", tracer])
@@ -339,6 +368,7 @@ def suvr(
     ref_mask: str | os.PathLike[str],
     **kwargs: object,
 ) -> DCCCResult:
+    report_usage("suvr")
     coerced = _coerce_metric_kwargs(kwargs)
     extra_args = list(coerced.pop("extra_args", ()))
     extra_args.extend(["--voi-mask", os.fspath(voi_mask), "--ref-mask", os.fspath(ref_mask)])
@@ -353,6 +383,7 @@ def adad(
     iterative: bool = False,
     **kwargs: object,
 ) -> DCCCResult:
+    report_usage("adad")
     coerced = _coerce_metric_kwargs(kwargs)
     extra_args = list(coerced.pop("extra_args", ()))
     if modality is not None:
@@ -385,7 +416,7 @@ def _spatial_command(
         args.extend(["--bids", bids])
     args.extend(_as_args(extra_args))
 
-    result = run(args, check=check, executable=executable, output=actual_output)
+    result = _run(args, check=check, executable=executable, output=actual_output)
     return DCCCResult(
         args=result.args,
         returncode=result.returncode,
@@ -403,6 +434,7 @@ def normalize(
     output: str | os.PathLike[str] | None = None,
     **kwargs: object,
 ) -> DCCCResult:
+    report_usage("normalize")
     return _spatial_command("normalize", input, output, **kwargs)
 
 
@@ -414,6 +446,7 @@ def adni_pet_core(
     **kwargs: object,
 ) -> DCCCResult:
     """Run tracer-specific ADNI PET Core preprocessing."""
+    report_usage("adni_pet_core")
 
     extra_args = list(kwargs.pop("extra_args", ()))
     extra_args.extend(["--tracer", tracer])
@@ -425,6 +458,7 @@ def rigid(
     output: str | os.PathLike[str] | None = None,
     **kwargs: object,
 ) -> DCCCResult:
+    report_usage("rigid")
     return _spatial_command("rigid", input, output, **kwargs)
 
 
@@ -438,6 +472,7 @@ def pet_motion_correct(
     executable: str | os.PathLike[str] | None = None,
 ) -> DCCCResult:
     """Rigidly align a multi-frame PET image and return its averaged 3D output."""
+    report_usage("pet_motion_correct")
 
     input_path, actual_output, temp_dir = _prepare_io(input, output)
     args = [
@@ -454,7 +489,7 @@ def pet_motion_correct(
         motion_path = _resolve_user_path(motion_output)
         args.extend(["--motion-output", os.fspath(motion_path)])
 
-    result = run(args, check=check, executable=executable, output=actual_output)
+    result = _run(args, check=check, executable=executable, output=actual_output)
     return DCCCResult(
         args=result.args,
         returncode=result.returncode,
