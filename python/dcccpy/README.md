@@ -97,6 +97,20 @@ Each helper returns `DCCCResult` with:
 - `metrics`, parsed from numeric lines in stdout
 - `load_output()`, which loads the output with nibabel
 
+## Usage Reporting (Experimental)
+
+`dcccpy` includes optional remote usage reporting. It is disabled by default and only sends usage events when explicitly enabled.
+
+On Linux and macOS, run `export DCCCPY_USAGE_REPORTING=1`. On Windows PowerShell, run `$env:DCCCPY_USAGE_REPORTING = "1"`.
+
+To disable reporting, unset the variable or set it to `0`.
+
+The reporting endpoint can be overridden with `DCCCPY_USAGE_ENDPOINT`. Any configured endpoint must use HTTPS.
+
+Each event contains only a fixed API name, such as `centiloid` or `run`. Raw arguments, file paths, image data, and analysis results are not included. Reporting failures do not prevent the analysis from running.
+
+This feature is experimental. The remote receiving service and its API contract are subject to deployment and coordination.
+
 ## Command Line
 
 `dcccpy` also forwards raw arguments to `DCCCcore`:
